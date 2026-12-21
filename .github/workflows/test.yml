@@ -1,0 +1,85 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  healthy-database-passes:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci_password
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - id: health
+        uses: ./
+        with:
+          dsn: postgresql://postgres:ci_password@localhost:5432/postgres
+      - name: Assert OK
+        run: test "${{ steps.health.outputs.state }}" = "OK" && test "${{ steps.health.outputs.exit-code }}" = "0"
+
+  warning-fails-the-job:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci_password
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - id: health
+        continue-on-error: true
+        uses: ./
+        with:
+          dsn: postgresql://postgres:ci_password@localhost:5432/postgres
+          # Any connection usage above 0% warns, so this must fail the step.
+          thresholds: connections=0:100
+      - name: Assert WARNING and step failed
+        run: |
+          test "${{ steps.health.outcome }}" = "failure"
+          test "${{ steps.health.outputs.state }}" = "WARNING"
+          test "${{ steps.health.outputs.exit-code }}" = "1"
+
+  fail-on-critical-tolerates-warning:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci_password
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - id: health
+        uses: ./
+        with:
+          dsn: postgresql://postgres:ci_password@localhost:5432/postgres
+          thresholds: connections=0:100
+          fail-on: critical
+          report: "false"
+      - run: test "${{ steps.health.outputs.state }}" = "WARNING"
+
+  unreachable-database-is-unknown:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: health
+        continue-on-error: true
+        uses: ./
+        with:
+          dsn: postgresql://nobody:x@127.0.0.1:5999/none
+          report: "false"
+      - run: |
+          test "${{ steps.health.outcome }}" = "failure"
+          test "${{ steps.health.outputs.state }}" = "UNKNOWN"
+          test "${{ steps.health.outputs.exit-code }}" = "3"

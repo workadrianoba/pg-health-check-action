@@ -1,0 +1,87 @@
+name: PostgreSQL health check
+description: Run pg-health-check against a PostgreSQL database and fail the job on warnings or critical findings (locks, idle in transaction, wraparound, dead tuples, replication lag...).
+author: workadrianoba
+branding:
+  icon: database
+  color: blue
+
+inputs:
+  dsn:
+    description: libpq connection URI, e.g. postgresql://user:pass@host:5432/db. Pass it from a secret.
+    required: true
+  thresholds:
+    description: One NAME=WARN[:CRIT] per line overriding the default thresholds (see pghc check --help).
+    required: false
+    default: ""
+  exclude:
+    description: Check names to skip, separated by spaces, commas or new lines.
+    required: false
+    default: ""
+  fail-on:
+    description: "When to fail the job: warning (WARNING, CRITICAL or UNKNOWN), critical (CRITICAL or UNKNOWN) or never."
+    required: false
+    default: warning
+  report:
+    description: Also build the full HTML report and upload it as a workflow artifact (true/false).
+    required: false
+    default: "true"
+  version:
+    description: pg-health-check version to install from PyPI, or "latest".
+    required: false
+    default: "0.2.0"
+  python-version:
+    description: Python version used to run the tool.
+    required: false
+    default: "3.12"
+
+outputs:
+  state:
+    description: OK, WARNING, CRITICAL or UNKNOWN.
+    value: ${{ steps.check.outputs.state }}
+  exit-code:
+    description: Nagios-style exit code of pghc check (0 OK, 1 WARNING, 2 CRITICAL, 3 UNKNOWN).
+    value: ${{ steps.check.outputs.exit-code }}
+  report-path:
+    description: Path of the HTML report, when report is true.
+    value: ${{ steps.check.outputs.report-path }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install pg-health-check
+      shell: bash
+      env:
+        PGHC_VERSION: ${{ inputs.version }}
+      run: |
+        if [ "$PGHC_VERSION" = "latest" ]; then spec="pg-health-check"; else spec="pg-health-check==$PGHC_VERSION"; fi
+        python -m pip install --disable-pip-version-check --quiet "$spec"
+
+    - name: Run health check
+      id: check
+      shell: bash
+      env:
+        PGHC_DSN: ${{ inputs.dsn }}
+        PGHC_THRESHOLDS: ${{ inputs.thresholds }}
+        PGHC_EXCLUDE: ${{ inputs.exclude }}
+        PGHC_REPORT: ${{ inputs.report }}
+      run: bash "$GITHUB_ACTION_PATH/check.sh"
+
+    - name: Upload HTML report
+      if: always() && inputs.report == 'true' && steps.check.outputs.report-path != ''
+      uses: actions/upload-artifact@v4
+      with:
+        name: pg-health-report
+        path: ${{ steps.check.outputs.report-path }}
+        if-no-files-found: ignore
+
+    - name: Apply fail-on policy
+      shell: bash
+      env:
+        FAIL_ON: ${{ inputs.fail-on }}
+        CODE: ${{ steps.check.outputs.exit-code }}
+        STATE: ${{ steps.check.outputs.state }}
+      run: bash "$GITHUB_ACTION_PATH/policy.sh"
