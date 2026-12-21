@@ -1,5 +1,5 @@
 name: PostgreSQL health check
-description: Fail the job when PostgreSQL is unhealthy: locks, idle transactions, XID wraparound, dead tuples, replication lag.
+description: "Fail the job when PostgreSQL is unhealthy: locks, idle transactions, XID wraparound, dead tuples, replication lag."
 author: workadrianoba
 branding:
   icon: database
