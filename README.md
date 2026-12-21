@@ -85,6 +85,12 @@ GRANT pg_monitor TO pghc_monitor;
 The runner must reach the database. For a database in a private network, use a self-hosted runner
 inside that network instead of opening the database to GitHub-hosted runners.
 
+## Tests
+
+The end-to-end tests of this action run in the
+[pg-health-check repository](https://github.com/workadrianoba/pg-health-check/blob/main/.github/workflows/action.yml),
+because a repository listed on the GitHub Marketplace cannot contain workflow files.
+
 ## License
 
 MIT
