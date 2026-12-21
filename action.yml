@@ -1,5 +1,5 @@
 name: PostgreSQL health check
-description: Run pg-health-check against a PostgreSQL database and fail the job on warnings or critical findings (locks, idle in transaction, wraparound, dead tuples, replication lag...).
+description: Fail the job when PostgreSQL is unhealthy: locks, idle transactions, XID wraparound, dead tuples, replication lag.
 author: workadrianoba
 branding:
   icon: database
